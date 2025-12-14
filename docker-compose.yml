@@ -1,0 +1,61 @@
+version: '3.9'
+services:
+
+  boiler-plate-djangodb:
+    image: postgres:15-alpine
+    volumes:
+      - ./db-data/db:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - '${POSTGRES_PORT}:5434'
+    container_name: "${POSTGRES_CONTAINER_NAME}"
+    command: postgres -c 'port=5434'  # Override the port to 5434
+    restart: unless-stopped
+    
+  boiler-plate-django:
+    build: 
+      context: .
+    ports:
+      - '${DJANGO_PORT}:8000'
+    working_dir: /code
+    depends_on:
+      -  boiler-plate-djangodb
+      - boiler-plate-django-rabbitmq
+    volumes:
+      - .:/code/
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    container_name: "${DJANGO_CONTAINER_NAME}"
+    command: chmod +x ./django-entrypoint.sh
+    entrypoint: ./django-entrypoint.sh
+    restart: unless-stopped
+
+  boiler-plate-django-celery:
+    build: 
+      context: .
+    working_dir: /code
+    volumes:
+      - .:/code/
+    container_name: ${CELERY_CONTAINER_NAME}
+    depends_on:
+      - boiler-plate-djangodb
+      - boiler-plate-django
+      - boiler-plate-django-rabbitmq
+    entrypoint: ./celery-entrypoint.sh
+
+  boiler-plate-django-rabbitmq:
+    image: rabbitmq:3.9-alpine
+    hostname: rabbitmq-host #host name(use the hostname instead of localhost if there is hostname).
+    container_name: ${RABBITMQ_CONTAINER_NAME}
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_DEFAULT_USERNAME}  #username
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_DEFAULT_PASSWORD}  #password
+    ports:
+      - "${RABBITMQ_PORT}:5672" #rabbitmq port
+      - "${RABBITMQ_CONSOLE_PORT}:15672" #rabbitmq management console port
+    # volumes:
+    #   - ./rabbitmq-init:/etc/rabbitmq/conf.d:ro #mount the conf.sh file to rabbitmq conf
